@@ -7,8 +7,11 @@ Misma estructura que `ClienteBatalla`: paquete por defecto, hilo receptor, méto
 |---|---|
 | `ClienteMusica.java` | `main`, hilo que escucha el socket, receptor Retroceder-N, reintentos |
 | `Protocolo.java` | Tipos de mensaje y formato de cada datagrama (**acordar con el compañero**) |
-| `VentanaConexion.java` | IP + puerto, pide la lista de canciones |
-| `VentanaReproductor.java` | Búsqueda, géneros, tabla, controles, progreso de descarga |
+| `VentanaConexion.java` / `PanelConexion.java` | Marco + contenido de la ventana de conexión (imagen, IP, puerto) |
+| `VentanaReproductor.java` / `PanelReproductor.java` | Marco + contenido de la ventana principal (búsqueda, géneros, tabla, controles, descarga) |
+| `Tema.java` | Colores y tema oscuro de SharkDJ (para quitarlo: comentar `Tema.aplicar()` en `ClienteMusica.main`) |
+| `BotonAcento.java`, `ChipFiltro.java`, `ImagenBanner.java` | Componentes visuales propios (botones, chips de búsqueda, imagen con difuminado) |
+| `sharkdj.jpg` | Imagen del tiburón. Debe estar en la carpeta desde donde se ejecuta; si falta, la app funciona sin imagen. Para cambiarla, reemplazar el archivo con el mismo nombre |
 | `ReproductorMP3.java` | Reproducir / pausar / detener con JLayer |
 | `Cancion.java` | Datos de una canción (ID3) |
 | `ServidorPrueba.java` | Servidor de ejemplo SOLO para probar el cliente (el real es del compañero) |

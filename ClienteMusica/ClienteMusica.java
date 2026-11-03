@@ -4,7 +4,6 @@ import java.net.*;
 import java.nio.file.Files;
 import java.util.*;
 import javax.swing.SwingUtilities;
-import javax.swing.UIManager;
 
 /**
  * Cliente del reproductor MP3 (misma estructura que ClienteBatalla):
@@ -56,9 +55,7 @@ public class ClienteMusica extends Thread {
             cl.setSoTimeout(Protocolo.TIMEOUT_MS);
 
             if(hayGUI()){
-                try{
-                    UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
-                }catch(Exception e){ }
+                Tema.aplicar();   // tema oscuro de SharkDJ (comentar esta linea para el aspecto por defecto)
                 SwingUtilities.invokeLater(() -> {
                     ventanaConexion = new VentanaConexion();
                     ventanaConexion.setVisible(true);
