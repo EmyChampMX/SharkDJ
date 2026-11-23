@@ -1,46 +1,64 @@
-# Cliente del reproductor MP3 (Práctica 2) — UDP + Ventana Deslizante / Retroceder-N
+# SharkDJ — Reproductor MP3 por UDP (Práctica 2: control de flujo)
 
-Misma estructura que `ClienteBatalla`: paquete por defecto, hilo receptor, métodos estáticos y clase `Protocolo`.
+Cliente con interfaz gráfica + servidor, en Java, usando **datagramas (UDP)** con
+**Ventana Deslizante** y **Retroceder-N** para transmitir los MP3 de forma confiable.
 
 ## Archivos
 | Archivo | Qué hace |
 |---|---|
-| `ClienteMusica.java` | `main`, hilo que escucha el socket, receptor Retroceder-N, reintentos |
-| `Protocolo.java` | Tipos de mensaje y formato de cada datagrama (**acordar con el compañero**) |
-| `VentanaConexion.java` / `PanelConexion.java` | Marco + contenido de la ventana de conexión (imagen, IP, puerto) |
-| `VentanaReproductor.java` / `PanelReproductor.java` | Marco + contenido de la ventana principal (búsqueda, géneros, tabla, controles, descarga) |
-| `Tema.java` | Colores y tema oscuro de SharkDJ (para quitarlo: comentar `Tema.aplicar()` en `ClienteMusica.main`) |
-| `BotonAcento.java`, `ChipFiltro.java`, `ImagenBanner.java` | Componentes visuales propios (botones, chips de búsqueda, imagen con difuminado) |
-| `sharkdj.jpg` | Imagen del tiburón. Debe estar en la carpeta desde donde se ejecuta; si falta, la app funciona sin imagen. Para cambiarla, reemplazar el archivo con el mismo nombre |
+| `ServidorMusica.java` | **Servidor**: lee los MP3, clasifica por género/artista y los envía con Retroceder-N |
+| `LectorID3.java` | Lee etiquetas ID3v1 / ID3v2 (título, artista, álbum, género) y estima la duración |
+| `ClienteMusica.java` | **Cliente**: hilo receptor, receptor Retroceder-N, reintentos |
+| `Protocolo.java` | Tipos de mensaje y formato de cada datagrama (cliente y servidor lo comparten) |
+| `VentanaConexion` / `PanelConexion` | Ventana de conexión (imagen, IP, puerto) |
+| `VentanaReproductor` / `PanelReproductor` | Ventana principal (búsqueda, géneros, tabla, controles, descarga) |
 | `ReproductorMP3.java` | Reproducir / pausar / detener con JLayer |
-| `Cancion.java` | Datos de una canción (ID3) |
-| `ServidorPrueba.java` | Servidor de ejemplo SOLO para probar el cliente (el real es del compañero) |
+| `Tema`, `BotonAcento`, `ChipFiltro`, `ImagenBanner` | Tema oscuro y componentes visuales |
+| `Cancion.java` | Datos de una canción |
+| `sharkdj.jpg` | Imagen del tiburón (debe estar en la carpeta desde donde se ejecuta) |
 
 ## Compilar y ejecutar
-Necesitas JDK 17+ y `jlayer-1.0.1.jar` (agregarlo como librería en el IDE, o en consola):
+Requiere JDK 17+ y `jlayer.jar` en esta carpeta.
 ```
 javac -encoding UTF-8 -cp jlayer.jar *.java
-java -cp ".;jlayer.jar" ServidorPrueba 5000 mp3_servidor 8      (Linux/Mac: ".:jlayer.jar")
-java -cp ".;jlayer.jar" ClienteMusica
 ```
-Para probar con servidor propio: poner MP3 en `mp3_servidor/<Genero>/archivo.mp3`.
+Linux/Mac (en Windows cambiar `:` por `;`):
+```
+java -cp ".:jlayer.jar" ServidorMusica 5000 mp3_servidor 8     # terminal 1: servidor
+java -cp ".:jlayer.jar" ClienteMusica                          # terminal 2: cliente
+```
+Parámetros del servidor: `[puerto] [carpeta] [ventana] [probPerdida]` (por defecto `5000 mp3_servidor 8 0.0`).
 
-Simular pérdidas para demostrar Retroceder-N:
-- cliente descarta paquetes recibidos: `java -cp ".;jlayer.jar" ClienteMusica 0.1`
-- servidor descarta paquetes enviados: `java -cp ".;jlayer.jar" ServidorPrueba 5000 mp3_servidor 8 0.1`
+## Servidor: biblioteca de canciones
+- Pon los MP3 en `mp3_servidor/` (se leen también las subcarpetas).
+- Título, artista, álbum y género salen de las etiquetas **ID3v2** (v2.2, v2.3, v2.4) o **ID3v1**.
+- Si faltan: el título sale del nombre del archivo (`Artista - Titulo.mp3` también separa el artista) y
+  el género, del nombre de la subcarpeta (o "Sin clasificar").
+- Al arrancar imprime la biblioteca clasificada por género y artista.
+- El botón **Actualizar lista** del cliente vuelve a leer la carpeta: se pueden agregar canciones sin reiniciar.
+- Atiende varios clientes a la vez.
+- Los MP3 no se suben a GitHub (`.gitignore`).
 
-## Lo que debe cumplir el servidor real
-1. Responder **desde el mismo puerto** al que llegó la solicitud.
-2. `SOLICITUD_LISTA` → un `INFO_CANCION` por canción (índice, total, id, título, artista, álbum, género, duración).
-3. `SOLICITUD_CANCION` → paquetes `DATOS` con `seq` desde 0, cada uno con `totalPaquetes` y `tamArchivo`.
-4. `ACK(n)` es acumulativo: "ya recibí todo lo anterior a n; mándame desde n".
-   El cliente descarta cualquier paquete con `seq != n` y repite `ACK(n)`.
-5. Si vence el temporizador sin avanzar la base, retransmitir toda la ventana desde la base (Retroceder-N).
-6. Al recibir `CANCELAR`, dejar de enviar.
-7. Errores (canción inexistente, etc.) → mensaje `ERROR` con texto.
+## Demostrar Retroceder-N
+Se puede simular pérdida de paquetes (valor entre 0 y 1):
+```
+java -cp ".:jlayer.jar" ServidorMusica 5000 mp3_servidor 8 0.1   # el servidor pierde 10% de los paquetes que envía
+java -cp ".:jlayer.jar" ClienteMusica 0.1                        # el cliente descarta 10% de los que recibe
+```
+En la consola del servidor aparece `timeout: retrocedo al paquete N`, y en la del cliente
+`Paquete X fuera de orden (esperaba N): se descarta`. Con pérdidas altas la descarga tarda más (es lo esperado).
 
-Formato exacto de cada mensaje: comentario al inicio de `Protocolo.java`.
-Si cambian algo, editar sólo `Protocolo.java` y el `readXxx/writeXxx` correspondiente.
+## Protocolo (resumen; detalle en el comentario de `Protocolo.java`)
+| Dirección | Mensaje | Campos |
+|---|---|---|
+| C → S | `SOLICITUD_LISTA` | — |
+| C → S | `SOLICITUD_CANCION` | UTF id |
+| C → S | `ACK` | int siguienteEsperado (acumulativo) |
+| C → S | `CANCELAR` | — |
+| S → C | `INFO_CANCION` | int índice, int total, UTF id, título, artista, álbum, género, int duración |
+| S → C | `DATOS` | int seq, int totalPaquetes, long tamArchivo, int len, bytes |
+| S → C | `ERROR` | UTF mensaje |
 
-## Git
-Sugerencia: no subir MP3 (ver `.gitignore`); cambios a `Protocolo.java` en commit aparte y avisando al compañero.
+Retroceder-N: el servidor puede tener hasta `ventana` paquetes sin confirmar; `ACK(n)` confirma todo lo anterior a `n`
+y desliza la ventana. El cliente solo acepta el paquete que espera y descarta los demás. Si vence el temporizador sin que
+avance la base, el servidor vuelve a enviar desde la base.

@@ -49,6 +49,22 @@ public class ReproductorMP3 {
         iniciarDesde(offsetMs);
     }
 
+    /**
+     * Salta a {@code ms} milisegundos de la cancion (adelantar / regresar).
+     * Si esta sonando, sigue sonando desde ahi; si esta en pausa, se queda en
+     * pausa pero al reanudar empieza en ese punto.
+     */
+    public synchronized void buscar(long ms) throws IOException {
+        if (archivo == null || estado == Estado.DETENIDO) return;
+        ms = Math.max(0, ms);
+        if (estado == Estado.PAUSADO) {
+            offsetMs = ms;
+            return;
+        }
+        detenerPlayer();
+        iniciarDesde(ms);
+    }
+
     public synchronized void detener() {
         estado = Estado.DETENIDO;
         offsetMs = 0;
@@ -111,6 +127,9 @@ public class ReproductorMP3 {
     private void detenerPlayer() {
         AdvancedPlayer p = actual;
         actual = null;
-        if (p != null) p.stop();
+        // Ojo: AdvancedPlayer.stop() avisa a un PlaybackListener que aqui no se
+        // registra y truena con NullPointerException sin cerrar el audio, lo que
+        // dejaba la cancion anterior sonando encima de la nueva. close() si corta.
+        if (p != null) p.close();
     }
 }

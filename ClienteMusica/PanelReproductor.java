@@ -44,6 +44,9 @@ public class PanelReproductor extends JPanel {
     private final BotonAcento btnPausa = new BotonAcento("Pausar", Tema.AZUL, Color.WHITE);
     private final BotonAcento btnDetener = new BotonAcento("Detener", Tema.MORADO, Color.WHITE);
     private final BotonAcento btnCancelar = new BotonAcento("Cancelar descarga", new Color(0x3A3F6B), Tema.TEXTO);
+    private final BotonAcento btnGuardar = new BotonAcento("Descargar cancion", Tema.NARANJA, Tema.TEXTO_OSCURO);
+    private File archivoActual;          // mp3 recibido de la cancion actual (temporal)
+    private boolean arrastrandoBarra;    // el usuario esta moviendo la barra de tiempo
     private final JProgressBar barraDescarga = Tema.barra(0, 100, Tema.AZUL);
     private final JLabel lblEstado = new JLabel(" ");
     private final Timer temporizador = new Timer(250, e -> refrescarProgresoReproduccion());
@@ -272,6 +275,7 @@ public class PanelReproductor extends JPanel {
         filaBotones.add(btnPausa);
         filaBotones.add(btnDetener);
         filaBotones.add(btnCancelar);
+        filaBotones.add(btnGuardar);
         filaBotones.setAlignmentX(Component.LEFT_ALIGNMENT);
         sur.add(filaBotones);
         sur.add(Box.createVerticalStrut(8));
@@ -320,6 +324,82 @@ public class PanelReproductor extends JPanel {
         btnPausa.addActionListener(e -> alternarPausa());
         btnDetener.addActionListener(e -> detenerReproduccion());
         btnCancelar.addActionListener(e -> cancelarDescarga());
+        btnGuardar.addActionListener(e -> guardarCancionActual());
+
+        // Barra de tiempo: clic o arrastre para escoger el punto de la cancion
+        barraReproduccion.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        barraReproduccion.setToolTipText("Haz clic o arrastra para adelantar / regresar");
+        MouseAdapter buscador = new MouseAdapter() {
+            @Override public void mousePressed(MouseEvent e) {
+                if (!sePuedeBuscar()) return;
+                arrastrandoBarra = true;
+                previsualizarBusqueda(e.getX());
+            }
+            @Override public void mouseDragged(MouseEvent e) {
+                if (arrastrandoBarra) previsualizarBusqueda(e.getX());
+            }
+            @Override public void mouseReleased(MouseEvent e) {
+                if (!arrastrandoBarra) return;
+                arrastrandoBarra = false;
+                long segundos = segundosEn(e.getX());
+                try {
+                    reproductor.buscar(segundos * 1000L);
+                } catch (IOException ex) {
+                    mostrarError("No se pudo mover la cancion", ex.getMessage());
+                }
+                refrescarProgresoReproduccion();
+            }
+        };
+        barraReproduccion.addMouseListener(buscador);
+        barraReproduccion.addMouseMotionListener(buscador);
+    }
+
+    private boolean sePuedeBuscar() {
+        return cancionActual != null && cancionActual.duracionSeg() > 0
+                && reproductor.estado() != ReproductorMP3.Estado.DETENIDO;
+    }
+
+    /** Segundo de la cancion que corresponde a la posicion x de la barra. */
+    private long segundosEn(int x) {
+        double fraccion = Math.max(0, Math.min(1, x / (double) Math.max(1, barraReproduccion.getWidth())));
+        return Math.round(fraccion * cancionActual.duracionSeg());
+    }
+
+    private void previsualizarBusqueda(int x) {
+        long seg = segundosEn(x);
+        barraReproduccion.setValue((int) (seg * 1000L / cancionActual.duracionSeg()));
+        lblTiempo.setText(Cancion.formatearTiempo(seg) + " / " + cancionActual.duracionFormateada());
+    }
+
+    /** Copia el mp3 de la cancion actual a donde el usuario elija. */
+    private void guardarCancionActual() {
+        if (archivoActual == null || cancionActual == null || !archivoActual.exists()) return;
+        String nombre = cancionActual.artista().equals("Desconocido")
+                ? cancionActual.titulo()
+                : cancionActual.artista() + " - " + cancionActual.titulo();
+        nombre = nombre.replaceAll("[\\\\/:*?\"<>|]", "_") + ".mp3";
+
+        JFileChooser selector = new JFileChooser();
+        selector.setDialogTitle("Guardar cancion");
+        selector.setSelectedFile(new File(System.getProperty("user.home"), nombre));
+        if (selector.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return;
+
+        File destino = selector.getSelectedFile();
+        if (!destino.getName().toLowerCase().endsWith(".mp3")) {
+            destino = new File(destino.getParentFile(), destino.getName() + ".mp3");
+        }
+        if (destino.exists() && JOptionPane.showConfirmDialog(this,
+                "\"" + destino.getName() + "\" ya existe. ¿Reemplazarlo?", "Guardar cancion",
+                JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) {
+            return;
+        }
+        try {
+            java.nio.file.Files.copy(archivoActual.toPath(), destino.toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            lblEstado.setText("Cancion guardada en " + destino.getAbsolutePath());
+        } catch (IOException ex) {
+            mostrarError("No se pudo guardar la cancion", ex.getMessage());
+        }
     }
 
     // =====================================================================
@@ -390,6 +470,7 @@ public class PanelReproductor extends JPanel {
 
         detenerReproduccion();
         cancionActual = c;
+        archivoActual = null;
         descargando = true;
         lblAhoraSuena.setText("Solicitando: " + c.titulo() + " - " + c.artista());
         lblEstado.setText("Solicitando \"" + c.titulo() + "\" al servidor...");
@@ -416,6 +497,7 @@ public class PanelReproductor extends JPanel {
     private void iniciarReproduccion(Cancion c, File mp3) {
         try {
             reproductor.reproducir(mp3, () -> SwingUtilities.invokeLater(this::alTerminarCancion));
+            archivoActual = mp3;
             lblAhoraSuena.setText("Reproduciendo: " + c.titulo() + " - " + c.artista());
             lblEstado.setText("Cancion recibida. Reproduciendo.");
             temporizador.start();
@@ -465,7 +547,7 @@ public class PanelReproductor extends JPanel {
     }
 
     private void refrescarProgresoReproduccion() {
-        if (cancionActual == null) return;
+        if (cancionActual == null || arrastrandoBarra) return;
         long posSeg = reproductor.posicionMs() / 1000;
         int total = cancionActual.duracionSeg();
         if (total > 0) {
@@ -482,6 +564,7 @@ public class PanelReproductor extends JPanel {
         btnPausa.setText(est == ReproductorMP3.Estado.PAUSADO ? "Reanudar" : "Pausar");
         btnDetener.setEnabled(est != ReproductorMP3.Estado.DETENIDO);
         btnCancelar.setEnabled(descargando);
+        btnGuardar.setEnabled(archivoActual != null && !descargando);
     }
 
     private void mostrarError(String titulo, String detalle) {
